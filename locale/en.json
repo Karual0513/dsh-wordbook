@@ -1,0 +1,6 @@
+{
+  "meta": {
+    "title": "Vocabulary · selection reader",
+    "description": "Select an English word or phrase in DSH chats, sidebar file previews, or code. Right-click to hear it through DSH's configured built-in speech voice, get a Chinese meaning grounded in the surrounding passage from the current default model, and save it to the Vocabulary panel in the sidebar. Entries can be searched, replayed, corrected, and deleted; the vocabulary stays on this computer."
+  }
+}
