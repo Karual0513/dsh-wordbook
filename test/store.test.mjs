@@ -29,13 +29,15 @@ function entry(term, translation = '释义') {
 }
 
 test('resolves the default storage path inside DSH home', () => {
+  const home = path.join(os.tmpdir(), 'wordbook-home');
+  const custom = path.join(os.tmpdir(), 'wordbook-custom');
   assert.equal(
-    resolveStorePath({ DSH_HOME: 'D:\\dsh-home' }),
-    path.join('D:\\dsh-home', 'wordbook', 'vocabulary.json'),
+    resolveStorePath({ DSH_HOME: home }),
+    path.join(home, 'wordbook', 'vocabulary.json'),
   );
   assert.equal(
-    resolveStorePath({ DSH_HOME: 'D:\\dsh-home', DSH_WORDBOOK_HOME: 'D:\\custom' }),
-    path.join('D:\\custom', 'vocabulary.json'),
+    resolveStorePath({ DSH_HOME: home, DSH_WORDBOOK_HOME: custom }),
+    path.join(path.resolve(custom), 'vocabulary.json'),
   );
 });
 
@@ -111,4 +113,3 @@ test('serializes concurrent adds and preserves a corrupt file', async () => {
     assert.equal(await readFile(corrupt, 'utf8'), '{broken');
   });
 });
-
