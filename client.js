@@ -232,6 +232,7 @@ window.__ModuleLoader__.load({
 .wb-icon-btn:hover { color: var(--dsw-alias-label-primary); background: var(--dsw-alias-bg-layer-2); }
 .wb-card-term { margin: 0; font-size: 17px; line-height: 25px; font-weight: 600; overflow-wrap: anywhere; }
 .wb-card-primary { margin: 5px 0 0; font-size: 17px; line-height: 27px; font-weight: 500; white-space: pre-wrap; overflow-wrap: anywhere; }
+.wb-card-duplicate-copy { margin: 0 0 6px; font-size: 13px; line-height: 21px; color: var(--dsw-alias-label-secondary); }
 .wb-card-block { margin-top: 10px; }
 .wb-card-caption { margin: 0 0 3px; font-size: 12px; line-height: 18px; color: var(--dsw-alias-label-secondary); }
 .wb-card-copy { margin: 0; font-size: 13px; line-height: 21px; overflow-wrap: anywhere; white-space: pre-wrap; }
@@ -410,7 +411,9 @@ window.__ModuleLoader__.load({
     }
 
     function nearestContextElement(element, selectedText) {
-      const preferred = element.closest?.('pre, code, td, th, blockquote, li, p, dd, dt, figcaption, h1, h2, h3, h4, h5, h6');
+      // Do not stop at an inline <code> element: its enclosing paragraph,
+      // list item or table cell holds the sentence needed for contextual meaning.
+      const preferred = element.closest?.('pre, td, th, blockquote, li, p, dd, dt, figcaption, h1, h2, h3, h4, h5, h6');
       if (preferred) return preferred;
       let node = element;
       for (let depth = 0; depth < 6 && node && node !== document.body && node !== document.documentElement; depth += 1) {
@@ -429,12 +432,19 @@ window.__ModuleLoader__.load({
       if (text === '') return undefined;
       const range = selection.getRangeAt(0);
       const rects = [...range.getClientRects()];
+      const keyboardTriggered = event.clientX === 0 && event.clientY === 0;
       // A stale selection elsewhere on the page must not hijack a normal
       // right-click. Only act when the pointer is on the selected text itself.
-      const onSelection = rects.some(rect =>
+      // A keyboard-invoked context menu (Menu key / Shift+F10) has no pointer
+      // position; anchor its menu to the first line of the selection instead.
+      const onSelection = keyboardTriggered || rects.some(rect =>
         event.clientX >= rect.left - 6 && event.clientX <= rect.right + 6
         && event.clientY >= rect.top - 6 && event.clientY <= rect.bottom + 6);
       if (!onSelection) return undefined;
+      const firstRect = rects.find(rect => rect.width > 0 || rect.height > 0);
+      const anchorPoint = keyboardTriggered && firstRect
+        ? { x: firstRect.left + Math.min(firstRect.width / 2, 180), y: firstRect.bottom }
+        : { x: event.clientX, y: event.clientY };
       const anchorNode = selection.anchorNode;
       const anchorElement = anchorNode?.nodeType === 1 ? anchorNode : anchorNode?.parentElement;
       if (!anchorElement) return undefined;
@@ -443,13 +453,16 @@ window.__ModuleLoader__.load({
       let context = '';
       let sourceType = 'text';
       const pre = anchorElement.closest?.('pre');
-      const code = pre || anchorElement.closest?.('code');
-      if (code) {
+      const inlineCode = anchorElement.closest?.('code');
+      if (pre) {
         sourceType = 'code';
-        context = clipContext(code.innerText || code.textContent || '', text);
+        context = clipContext(pre.innerText || pre.textContent || '', text);
       } else {
         const host = nearestContextElement(anchorElement, text);
         context = clipContext(host.innerText || host.textContent || '', text);
+        // Keep the source category, but the paragraph remains the context for
+        // an inline code token such as `ctx.textToSpeech`.
+        if (inlineCode) sourceType = 'code';
       }
       const pageTitle = normalizeSpace(document.title || '').replace(/\s+[—-]\s+DeepSeek Harness\s*$/i, '');
       return {
@@ -457,8 +470,8 @@ window.__ModuleLoader__.load({
         context,
         source: pageTitle || 'DeepSeek Harness',
         sourceType,
-        x: event.clientX,
-        y: event.clientY,
+        x: anchorPoint.x,
+        y: anchorPoint.y,
       };
     }
 
@@ -592,6 +605,8 @@ window.__ModuleLoader__.load({
         this.refreshSeq = 0;
         this.cache = new Map();
         this.disposed = false;
+        this.menuReturnFocus = null;
+        this.openLibraryHandler = null;
         this.subscribe = this.subscribe.bind(this);
         this.getState = this.getState.bind(this);
       }
@@ -635,11 +650,26 @@ window.__ModuleLoader__.load({
       }
 
       openMenu(info) {
+        const active = typeof document !== 'undefined' ? document.activeElement : null;
+        this.menuReturnFocus = active && typeof active.focus === 'function' ? active : null;
         this.setState(state => ({ ...state, menu: info }));
       }
 
-      closeMenu() {
+      closeMenu(options = {}) {
+        const restoreFocus = options.restoreFocus !== false;
+        const hadMenu = this.state.menu !== null;
+        const target = this.menuReturnFocus;
+        this.menuReturnFocus = null;
         this.setState(state => state.menu ? { ...state, menu: null } : state);
+        if (hadMenu && restoreFocus && target && typeof target.focus === 'function') {
+          const restore = () => {
+            try {
+              if (target.isConnected !== false) target.focus({ preventScroll: true });
+            } catch { /* the original target may belong to an unmounted view */ }
+          };
+          if (typeof requestAnimationFrame === 'function') requestAnimationFrame(restore);
+          else queueMicrotask(restore);
+        }
       }
 
       /* ----- vocabulary data ----- */
@@ -688,7 +718,12 @@ window.__ModuleLoader__.load({
       }
 
       ensureVocabLoaded() {
-        if (!this.state.vocab.loaded && !this.state.vocab.loading) void this.refreshVocab();
+        if (this.state.vocab.loading) return;
+        // Refresh on every mount of the panel: another window, a Host reload, or
+        // a direct edit of the local file may have changed the library since
+        // the page was last visible. The first load shows the loading state;
+        // later visits refresh quietly so the list does not flash empty.
+        void this.refreshVocab({ quiet: this.state.vocab.loaded });
       }
 
       async updateEntry(id, patch) {
@@ -740,7 +775,7 @@ window.__ModuleLoader__.load({
       openTranslationFromMenu() {
         const info = this.state.menu;
         if (!info) return;
-        this.closeMenu();
+        this.closeMenu({ restoreFocus: false });
         this.openTranslation(info);
       }
 
@@ -765,9 +800,37 @@ window.__ModuleLoader__.load({
           saved: false,
           saving: false,
           saveError: '',
+          existing: null,
         };
         this.setState(state => ({ ...state, card }));
         void this.runCardTranslation(card);
+      }
+
+      /** Show what is already stored instead of translating or saving a duplicate. */
+      openDuplicate(info, existing) {
+        this.closeCard();
+        const id = ++this.cardSeq;
+        const card = {
+          id,
+          status: 'duplicate',
+          text: info.text,
+          context: info.context || existing.context || '',
+          source: info.source || existing.source || '',
+          sourceType: info.sourceType || existing.sourceType || 'text',
+          x: info.x,
+          y: info.y,
+          translation: '',
+          generalMeaning: '',
+          partOfSpeech: '',
+          note: '',
+          model: null,
+          error: '',
+          saved: false,
+          saving: false,
+          saveError: '',
+          existing,
+        };
+        this.setState(state => ({ ...state, card }));
       }
 
       async runCardTranslation(card) {
@@ -821,7 +884,16 @@ window.__ModuleLoader__.load({
         this.setState(state => state.card ? { ...state, card: null } : state);
       }
 
+      async findExisting(term) {
+        const data = await requestJson({ action: 'lookup', term }, { timeoutMs: 15000 });
+        return data.item || null;
+      }
+
       async addSelection(info, precomputed) {
+        // Check before calling the model: a duplicate should cost neither a
+        // translation request nor an overwrite of a human correction.
+        const existing = await this.findExisting(info.text);
+        if (existing) return { created: false, existing: true, item: existing };
         let data = precomputed || this.cacheGet(info.text, info.context || '');
         if (!data) {
           this.notify('正在生成语境释义并入库…', 'busy', 0);
@@ -839,6 +911,9 @@ window.__ModuleLoader__.load({
           source: info.source || '',
           sourceType: info.sourceType || 'text',
         }, { timeoutMs: 20000 });
+        if (result.created === false) {
+          return { created: false, existing: true, item: result.item };
+        }
         this.mergeItem(result.item);
         if (this.state.vocab.loaded) {
           this.setState(state => ({ ...state, vocab: { ...state.vocab, status: result.status || state.vocab.status } }));
@@ -846,22 +921,17 @@ window.__ModuleLoader__.load({
         // Re-read so the page also has older entries when this was the first add
         // since startup, and so the count/capability chips stay authoritative.
         void this.refreshVocab({ quiet: true });
-        this.notify(
-          result.created
-            ? `已入库：${result.item.term} — ${result.item.translation}`
-            : `「${result.item.term}」已在词汇库中，可在词汇库人工修正。`,
-          result.created ? 'success' : 'info',
-          result.created ? 4600 : 5200,
-        );
+        this.notify(`已入库：${result.item.term} — ${result.item.translation}`, 'success', 4600);
         return result;
       }
 
       async addFromMenu() {
         const info = this.state.menu;
         if (!info) return;
-        this.closeMenu();
+        this.closeMenu({ restoreFocus: false });
         try {
-          await this.addSelection(info);
+          const result = await this.addSelection(info);
+          if (result.existing) this.openDuplicate(info, result.item);
         } catch (error) {
           this.notify(errorText(error), 'error', 6800);
         }
@@ -876,6 +946,13 @@ window.__ModuleLoader__.load({
         } : state);
         try {
           const result = await this.addSelection(card, card);
+          if (result.existing) {
+            this.setState(state => state.card?.id === card.id ? {
+              ...state,
+              card: { ...state.card, status: 'duplicate', existing: result.item, saving: false, saved: false, saveError: '' },
+            } : state);
+            return;
+          }
           this.setState(state => state.card?.id === card.id ? {
             ...state,
             card: { ...state.card, saving: false, saved: true, itemId: result.item.id, saveError: '' },
@@ -886,6 +963,13 @@ window.__ModuleLoader__.load({
             card: { ...state.card, saving: false, saveError: errorText(error) },
           } : state);
         }
+      }
+
+      goToLibrary() {
+        this.closeCard();
+        try {
+          this.openLibraryHandler?.();
+        } catch { /* navigation is optional; closing the card still succeeds */ }
       }
 
       /* ----- speech playback ----- */
@@ -1024,6 +1108,19 @@ window.__ModuleLoader__.load({
       const player = controller.state.player;
       const busy = (player.phase === 'loading' || player.phase === 'playing') && player.text === normalizeSpace(menu.text);
       const preview = menu.text.length > 32 ? `${menu.text.slice(0, 32)}…` : menu.text;
+      const handleMenuKeys = event => {
+        const items = [...event.currentTarget.querySelectorAll('[role="menuitem"]')];
+        if (items.length === 0) return;
+        const current = items.indexOf(document.activeElement);
+        let next = current;
+        if (event.key === 'ArrowDown') next = current < 0 ? 0 : (current + 1) % items.length;
+        else if (event.key === 'ArrowUp') next = current < 0 ? items.length - 1 : (current - 1 + items.length) % items.length;
+        else if (event.key === 'Home') next = 0;
+        else if (event.key === 'End') next = items.length - 1;
+        else return;
+        event.preventDefault();
+        items[next]?.focus();
+      };
       return h('div', {
         className: 'wb-menu',
         role: 'menu',
@@ -1032,12 +1129,13 @@ window.__ModuleLoader__.load({
         'data-wb-menu': '',
         style: { left: `${left}px`, top: `${top}px`, width: `${width}px` },
         onContextMenu: event => event.preventDefault(),
+        onKeyDown: handleMenuKeys,
       }, [
         h('div', { className: 'wb-menu-preview', key: 'preview', title: menu.text }, preview),
         h('button', {
           key: 'speak', type: 'button', role: 'menuitem', className: 'wb-menu-item', autoFocus: true,
           'data-wb-action': 'menu-speak',
-          onClick: () => { controller.closeMenu(); void controller.speak(menu.text); },
+          onClick: () => { controller.closeMenu({ restoreFocus: false }); void controller.speak(menu.text); },
         }, [
           h(MenuIcon, { key: 'icon' }, busy ? h(StopIcon) : h(SpeakerIcon)),
           h('span', { className: 'wb-menu-label', key: 'label' }, busy ? '停止朗读' : '朗读'),
@@ -1062,8 +1160,12 @@ window.__ModuleLoader__.load({
     function TranslationCard({ card }) {
       const width = Math.min(CARD_WIDTH, Math.max(280, window.innerWidth - 16));
       const left = clamp(card.x - 14, 8, Math.max(8, window.innerWidth - width - 8));
-      const top = clamp(card.y + 14, 8, Math.max(8, window.innerHeight - 360));
-      const speaking = controller.isSpeaking(card.text);
+      const preferredHeight = Math.min(560, Math.max(240, window.innerHeight - 24));
+      const top = clamp(card.y + 14, 8, Math.max(8, window.innerHeight - preferredHeight - 8));
+      const maxHeight = Math.max(160, window.innerHeight - top - 12);
+      const isDuplicate = card.status === 'duplicate';
+      const speakText = isDuplicate ? (card.existing?.term || card.text) : card.text;
+      const speaking = controller.isSpeaking(speakText);
       const close = () => controller.closeCard();
       let body;
       if (card.status === 'loading') {
@@ -1080,6 +1182,44 @@ window.__ModuleLoader__.load({
           h('div', { className: 'wb-card-footer', key: 'actions' }, [
             h('button', { type: 'button', className: 'wb-btn wb-btn-primary', onClick: () => controller.retryCard(), key: 'retry' }, '重试'),
             h('button', { type: 'button', className: 'wb-btn', onClick: close, key: 'close' }, '关闭'),
+          ]),
+        ]);
+      } else if (isDuplicate) {
+        const existing = card.existing || {};
+        body = h(React.Fragment, { key: 'duplicate' }, [
+          h('p', { className: 'wb-card-duplicate-copy', key: 'copy' },
+            '这个词条已在词汇库中。本次不会重复添加，也不会覆盖已有的人工修订。'),
+          h('div', { className: 'wb-card-block', key: 'existing' }, [
+            h('div', { className: 'wb-card-caption', key: 'caption' }, '已有释义'),
+            h('p', { className: 'wb-card-primary', key: 'translation' }, existing.translation || '（暂无）'),
+          ]),
+          existing.generalMeaning ? h('div', { className: 'wb-card-block', key: 'general' }, [
+            h('div', { className: 'wb-card-caption' }, '常用释义'),
+            h('p', { className: 'wb-card-copy secondary' }, existing.generalMeaning),
+          ]) : null,
+          existing.note ? h('div', { className: 'wb-card-block', key: 'note' }, [
+            h('div', { className: 'wb-card-caption' }, '语境说明'),
+            h('p', { className: 'wb-card-note' }, existing.note),
+          ]) : null,
+          existing.context ? h('details', { className: 'wb-card-context', key: 'context' }, [
+            h('summary', { key: 'summary' }, '查看已保存的原文语境'),
+            h('blockquote', { key: 'body' }, existing.context),
+          ]) : null,
+          existing.updatedAt ? h('p', { className: 'wb-card-meta', key: 'time' },
+            `最近保存于 ${formatCardTime(existing.updatedAt)}${existing.partOfSpeech ? ` · 词性：${existing.partOfSpeech}` : ''}`) : null,
+          h('div', { className: 'wb-card-footer', key: 'actions' }, [
+            h('button', {
+              type: 'button', className: `wb-btn ${speaking ? 'wb-btn-stop' : 'wb-btn-read'}`, key: 'read',
+              'data-wb-action': 'card-speak', onClick: () => { void controller.speak(speakText); },
+            }, [
+              speaking ? h(StopIcon, { key: 'icon' }) : h(SpeakerIcon, { key: 'icon' }),
+              h('span', { key: 'label' }, speaking ? '停止朗读' : '朗读原文'),
+            ]),
+            h('span', { className: 'wb-spacer', key: 'spacer' }),
+            h('button', {
+              type: 'button', className: 'wb-btn wb-btn-primary', key: 'go', 'data-wb-action': 'card-open-library',
+              onClick: () => controller.goToLibrary(),
+            }, '去词汇库修改'),
           ]),
         ]);
       } else {
@@ -1130,16 +1270,22 @@ window.__ModuleLoader__.load({
       return h('div', {
         className: 'wb-translation-card',
         role: 'dialog',
-        'aria-label': '语境翻译',
+        'aria-label': isDuplicate ? '词汇库中已有词条' : '语境翻译',
         'aria-live': 'polite',
         'data-dsh-wordbook-ui': '',
         'data-wb-card': '',
-        style: { left: `${left}px`, top: `${top}px`, width: `${width}px` },
+        'data-wb-card-status': card.status,
+        style: { left: `${left}px`, top: `${top}px`, width: `${width}px`, maxHeight: `${maxHeight}px` },
         onContextMenu: event => event.preventDefault(),
       }, [
         h('div', { className: 'wb-card-head', key: 'head' }, [
-          h('span', { className: 'wb-card-kicker', key: 'kicker' }, [h(TranslateIcon, { size: 14, key: 'icon' }), h('span', { key: 'text' }, '语境翻译')]),
-          h('button', { type: 'button', className: 'wb-icon-btn', 'aria-label': '关闭语境翻译', title: '关闭', onClick: close, key: 'close' }, h(CloseIcon)),
+          h('span', { className: 'wb-card-kicker', key: 'kicker' }, [
+            isDuplicate ? h(BookmarkPlusIcon, { size: 14, key: 'icon' }) : h(TranslateIcon, { size: 14, key: 'icon' }),
+            h('span', { key: 'text' }, isDuplicate ? '词汇库中已有' : '语境翻译'),
+          ]),
+          h('button', {
+            type: 'button', className: 'wb-icon-btn', autoFocus: true, 'aria-label': '关闭浮层', title: '关闭', onClick: close, key: 'close',
+          }, h(CloseIcon)),
         ]),
         h('h2', { className: 'wb-card-term', key: 'term' }, card.text),
         body,
@@ -1204,7 +1350,7 @@ window.__ModuleLoader__.load({
         h('span', { className: 'wb-empty-art', key: 'art' }, h(BookWaveIcon, { size: 30 })),
         h('h2', { className: 'wb-empty-title', key: 'title' }, '词汇库还是空的'),
         h('p', { className: 'wb-empty-text', key: 'text' },
-          '在对话回复、侧边栏文件预览（Markdown、PDF、Word、TXT、Excel 等）或代码中选中英文单词或短语，右键选择「朗读」「翻译（结合原文）」或「入库（词汇库）」。首次入库会先根据原文生成中文释义。'),
+          '在对话回复、代码或侧边栏文件预览中，选中能被鼠标选中的英文单词或短语（扫描图片和纯 Canvas 文字除外），右键选择「朗读」「翻译（结合原文）」或「入库（词汇库）」。首次入库会先根据原文生成中文释义。'),
         h('div', { className: 'wb-steps', key: 'steps' }, [
           h('span', { className: 'wb-step', key: '1' }, '① 用鼠标选中英文'),
           h('span', { className: 'wb-step', key: '2' }, '② 光标处右键'),
@@ -1247,7 +1393,7 @@ window.__ModuleLoader__.load({
         h('div', { className: 'wb-edit-grid', key: 'top' }, [
           h('label', { className: 'wb-field', key: 'term' }, [
             h('span', { key: 'label' }, '单词或短语'),
-            h('input', { className: 'wb-input', value: draft.term, disabled: saving, onChange: event => update('term', event.target.value), 'aria-label': '单词或短语', key: 'input' }),
+            h('input', { className: 'wb-input', value: draft.term, disabled: saving, autoFocus: true, onChange: event => update('term', event.target.value), 'aria-label': '单词或短语', key: 'input' }),
           ]),
           h('label', { className: 'wb-field', key: 'pos' }, [
             h('span', { key: 'label' }, '词性（可选）'),
@@ -1385,15 +1531,19 @@ window.__ModuleLoader__.load({
       };
 
       let content;
-      if (vocab.loading && !vocab.loaded) {
+      if (vocab.loading && vocab.items.length === 0) {
         content = h('div', { className: 'wb-loading', key: 'loading' }, [
           h('div', { className: 'wb-loading-text', role: 'status' }, [h('span', { className: 'wb-spinner', key: 'spinner' }), h('span', { key: 'text' }, '正在读取词汇库…')]),
         ]);
+      } else if (vocab.error && vocab.items.length === 0) {
+        // The error banner above owns this state. Do not also claim the
+        // library is empty: an unreadable store is not evidence of no entries.
+        content = null;
       } else if (vocab.loaded && vocab.items.length === 0 && !vocab.error) {
         content = h(EmptyState, { key: 'empty' });
       } else if (vocab.loaded && visible.length === 0) {
         content = h('div', { className: 'wb-no-matches', key: 'no-matches' },
-          vocab.items.length === 0 ? '词汇库为空，请先入库一个词条。' : '没有匹配的词条。试试更短的关键词，或清空搜索框。');
+          '没有匹配的词条。试试更短的关键词，或清空搜索框。');
       } else {
         content = h('div', { className: 'wb-list', key: 'list' },
           visible.map(item => h(VocabEntry, {
@@ -1455,7 +1605,7 @@ window.__ModuleLoader__.load({
             ]),
           ]),
           vocab.error ? h('div', { className: 'wb-banner-error', role: 'alert', key: 'error' }, [
-            h('span', { key: 'text' }, `读取词汇库失败：${vocab.error}`),
+            h('span', { key: 'text' }, `${vocab.items.length > 0 ? '刷新失败，当前显示上次读取的数据：' : '读取词汇库失败：'}${vocab.error}`),
             h('button', { type: 'button', className: 'wb-btn', onClick: () => { void controller.refreshVocab(); }, key: 'retry' }, '重试'),
           ]) : null,
           content,
@@ -1483,7 +1633,11 @@ window.__ModuleLoader__.load({
       const onPointerDown = event => {
         if (!controller.state.menu) return;
         const target = event.target instanceof Element ? event.target : null;
-        if (!target?.closest?.('[data-wb-menu]')) controller.closeMenu();
+        if (!target?.closest?.('[data-wb-menu]')) {
+          // A right-click may immediately open a menu at the new selection;
+          // do not restore focus over that menu's auto-focused first item.
+          controller.closeMenu({ restoreFocus: event.button !== 2 });
+        }
       };
       const onKeyDown = event => {
         if (event.key !== 'Escape') return;
@@ -1493,9 +1647,9 @@ window.__ModuleLoader__.load({
           controller.closeCard();
         }
       };
-      const onScroll = () => controller.closeMenu();
-      const onResize = () => controller.closeMenu();
-      const onBlur = () => controller.closeMenu();
+      const onScroll = () => controller.closeMenu({ restoreFocus: false });
+      const onResize = () => controller.closeMenu({ restoreFocus: false });
+      const onBlur = () => controller.closeMenu({ restoreFocus: false });
       document.addEventListener('contextmenu', onContextMenu, true);
       document.addEventListener('pointerdown', onPointerDown, true);
       document.addEventListener('keydown', onKeyDown, true);
@@ -1513,6 +1667,12 @@ window.__ModuleLoader__.load({
     }
 
     function apply(ctx) {
+      try {
+        const layout = typeof ctx.get === 'function' ? ctx.get('layout') : undefined;
+        if (layout && typeof layout.selectPanel === 'function') {
+          controller.openLibraryHandler = () => { layout.selectPanel('wordbook'); };
+        }
+      } catch { /* the duplicate notice still closes cleanly without navigation */ }
       ctx.effect(() => {
         const style = document.createElement('style');
         style.id = `${PLUGIN_ID}-style`;
@@ -1545,7 +1705,7 @@ window.__ModuleLoader__.load({
     return {
       inject: ['slots'],
       apply,
-      __test: { normalizeSpace, clipContext, formatCardTime },
+      __test: { normalizeSpace, clipContext, formatCardTime, controller },
     };
   },
 });

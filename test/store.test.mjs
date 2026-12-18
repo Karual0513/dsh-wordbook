@@ -59,6 +59,8 @@ test('adds, deduplicates, updates, deletes, and reloads entries', async () => {
     assert.equal(duplicate.created, false);
     assert.equal(duplicate.item.id, first.item.id);
     assert.equal(duplicate.item.translation, '潜在的');
+    assert.equal((await store.find('  LATENT  ')).id, first.item.id);
+    assert.equal(await store.find('missing'), null);
 
     const corrected = await store.update(first.item.id, {
       translation: '潜在的；隐式的',

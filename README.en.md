@@ -38,9 +38,9 @@ No API key or model name is configured in this plugin. It uses DSH's live servic
 - Right-click handling is skipped inside inputs, textareas, and editable regions, preserving their native menus.
 - Terms and translations are capped at 600 characters for storing/translation; speech accepts up to 5000 characters (and the provider's own limit).
 - Speech is synthesized as a complete WAV before playback (not streamed); this favors short words and phrases.
-- Terms are stored locally at `$DSH_HOME/wordbook/vocabulary.json` (default `~/.dsh/wordbook/vocabulary.json`). Re-adding the same case-insensitive term returns the existing entry and never overwrites manual edits.
+- Terms are stored locally at `$DSH_HOME/wordbook/vocabulary.json` (default `~/.dsh/wordbook/vocabulary.json`). Re-adding a case-insensitive duplicate checks the library before calling the model, shows the existing sense in a “Already in Vocabulary” card, and never overwrites manual edits.
 - The selected text (and up to 2400 characters of surrounding DOM text) goes only to the configured translation model; the selected text goes to the configured speech provider. No session events or agent context are added.
-- Currently verified only on Windows Desktop DSH `0.3.0-rc.4`. macOS/Linux and older releases are untested.
+- The runtime UI is Simplified Chinese in `0.1.0`; the English locale covers Plugin Manager metadata only.
+- Currently verified only on Windows Desktop DSH `0.3.0-rc.4`, in the dark theme. Light theme was token-reviewed only; macOS/Linux and older releases are untested.
 
 For full Chinese documentation, architecture, tests, and privacy notes see [README.md](README.md). For UI verification details see [docs/VERIFICATION.md](docs/VERIFICATION.md). License: [MIT](LICENSE).
-

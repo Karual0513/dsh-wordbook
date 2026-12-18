@@ -122,6 +122,12 @@ test('translates through ctx.llm, speaks via ctx.textToSpeech, and persists CRUD
     body = await response.json();
     assert.equal(body.items.length, 1);
     assert.equal(body.items[0].term, 'context window');
+    response = await call(handler, { action: 'lookup', term: ' CONTEXT   window ' });
+    body = await response.json();
+    assert.equal(body.ok, true);
+    assert.equal(body.item.id, id);
+    response = await call(handler, { action: 'lookup', term: 'not saved' });
+    assert.equal((await response.json()).item, null);
 
     response = await call(handler, { action: 'update', id, patch: { translation: '上下文窗口（人工修订）' } });
     body = await response.json();
@@ -177,4 +183,3 @@ test('reports classified TTS, LLM, and input failures clearly', async () => {
     assert.equal(response.status, 400);
   });
 });
-
