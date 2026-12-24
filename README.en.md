@@ -22,11 +22,11 @@ In DSH **Plugins → Add plugin**, enter:
 github:Karual0513/dsh-wordbook
 ```
 
-Enable `dsh-wordbook`. There are no runtime dependencies and no build step. Tested with DSH `0.3.0-rc.4` on Windows Desktop.
+Enable `dsh-wordbook`. There are no runtime dependencies and no build step. Version `0.2.0` is tested with DSH `0.4.0-alpha.1` on Windows Desktop.
 
 ## Requirements
 
-- DSH `^0.3.0-rc.4`;
+- DSH `^0.4.0-alpha.1`;
 - DSH's built-in read-aloud / `textToSpeech` provider configured and signed in (the current machine uses `deepseek-tts`, voice `stella`);
 - A working default model in DSH.
 
@@ -40,7 +40,8 @@ No API key or model name is configured in this plugin. It uses DSH's live servic
 - Speech is synthesized as a complete WAV before playback (not streamed); this favors short words and phrases.
 - Terms are stored locally at `$DSH_HOME/wordbook/vocabulary.json` (default `~/.dsh/wordbook/vocabulary.json`). Re-adding a case-insensitive duplicate checks the library before calling the model, shows the existing sense in a “Already in Vocabulary” card, and never overwrites manual edits.
 - The selected text (and up to 2400 characters of surrounding DOM text) goes only to the configured translation model; the selected text goes to the configured speech provider. No session events or agent context are added.
-- The runtime UI is Simplified Chinese in `0.1.0`; the English locale covers Plugin Manager metadata only.
-- Currently verified only on Windows Desktop DSH `0.3.0-rc.4`, in the dark theme. Light theme was token-reviewed only; macOS/Linux and older releases are untested.
+- The runtime UI is Simplified Chinese in `0.2.0`; the English locale covers Plugin Manager metadata only.
+- Currently verified only on Windows Desktop DSH `0.4.0-alpha.1`, in the dark theme. Light theme was token-reviewed only; macOS/Linux and older releases are untested. `0.2.0` updates the compatibility requirement from `^0.3.0-rc.4`; the runtime logic did not need changes for 0.4.
+- Contextual translation still follows the primary default model (`agentDefaultModel`). The 0.4 `auxiliaryModel` task preferences are not yet bound by this plugin.
 
 For full Chinese documentation, architecture, tests, and privacy notes see [README.md](README.md). For UI verification details see [docs/VERIFICATION.md](docs/VERIFICATION.md). License: [MIT](LICENSE).

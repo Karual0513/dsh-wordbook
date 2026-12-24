@@ -10,7 +10,8 @@ const read = relative => readFile(path.join(root, relative), 'utf8');
 test('manifest declares exports, bundle patch, and a compatible DSH engine', async () => {
   const pkg = JSON.parse(await read('package.json'));
   assert.equal(pkg.name, 'dsh-wordbook');
-  assert.equal(pkg.engines.dsh, '^0.3.0-rc.4');
+  assert.equal(pkg.version, '0.2.0');
+  assert.equal(pkg.engines.dsh, '^0.4.0-alpha.1');
   assert.equal(pkg.dsh.bundle.patch, './cordis.patch.yml');
   assert.equal(pkg.dsh.client.platform, 'web');
   assert.equal(pkg.exports['.'], './index.js');
@@ -45,4 +46,3 @@ test('README documents limitations and links a verification record', async () =>
   assert.match(readme, /docs\/VERIFICATION\.md/);
   assert.ok((await stat(path.join(root, 'docs', 'VERIFICATION.md'))).isFile());
 });
-

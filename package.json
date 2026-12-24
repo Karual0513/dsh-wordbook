@@ -1,6 +1,6 @@
 {
   "name": "dsh-wordbook",
-  "version": "0.1.0",
+  "version": "0.2.0",
   "description": "Select English words or phrases in DeepSeek Harness, right-click to hear them through built-in speech, translate them in context, and save them to an editable vocabulary library.",
   "type": "module",
   "main": "index.js",
@@ -29,7 +29,7 @@
   },
   "engines": {
     "node": ">=22",
-    "dsh": "^0.3.0-rc.4"
+    "dsh": "^0.4.0-alpha.1"
   },
   "keywords": [
     "dsh",

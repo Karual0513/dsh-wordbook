@@ -1,6 +1,25 @@
 # 验证记录
 
-环境：Windows Desktop，DeepSeek Harness `0.3.0-rc.4`，DSH Web GUI `http://127.0.0.1:50667`。
+当前验证环境：Windows Desktop，DeepSeek Harness `0.4.0-alpha.1`，DSH Web GUI `http://127.0.0.1:60117`。
+
+## 0.2.0 升级验证（DSH 0.4.0-alpha.1，2026-12-24）
+
+- **升级前故障**：`plugin_manager.list_bundles` 显示 `dsh-wordbook@0.1.0` 虽 `enabled: true`，但 `error.code: incompatible-version`，要求 `engines.dsh: ^0.3.0-rc.4`，运行版本 `0.4.0-alpha.1`，整包无活动行。
+- **迁移判断**：阅读了官方 `docs/upgrade-guide` 的 `v0.3.0-rc.4` 与 `v0.4.0-alpha.1` 相关指南并核对 0.4 运行时接口。`v0.3.0-rc.4` 的 13 项指南不涉及本插件使用的连接、语音、LLM、默认模型或槽位；`auxiliary-models`、`new-file-preview-removal`、`cordis-associate-colon` 所涉本插件均未使用旧式接口（插件只访问 `ctx.get('layout')`、`ctx.connection.fetch.register`、`ctx.textToSpeech.*`、`ctx.llm.stream`、`ctx.agentDefaultModel.currentSelection()`；0.4 这些方法及 Client 槽位均仍可用）。**运行代码无需改动**。
+- **改动**：插件版本 `0.1.0 → 0.2.0`；`engines.dsh` 从 `^0.3.0-rc.4` 更新为 `^0.4.0-alpha.1`；更新清单测试与文档。未使用版本豁免。
+- **重新启用后的状态**：`set_bundle('dsh-wordbook', true)` 返回 `application: applied`；随后 `list_bundles` 显示 `0.2.0 / enabled: true / rows: [dsh-wordbook → include:dsh-wordbook]` 且无 error；`list_plugins` 显示 `include:dsh-wordbook` 为 `enabled: true, fiberPhase: active`。
+
+0.4.0-alpha.1 真实界面回归（使用开发会话与真实默认模型，不改动其他会话）：
+
+1. 点击左侧「词汇库」，面板显示「内置朗读就绪 · stella」「释义模型 · deepseek-v4.1-flash:1214」「仅本机保存」，空词库正常渲染。
+2. 在对话回复中选中行内代码 `ctx.textToSpeech` 并右键，菜单正常显示「朗读」「翻译（结合原文）」「入库（词汇库）」。
+3. 选择「翻译（结合原文）」，真实默认模型返回语境义「文本转语音（朗读接口）」、词性 `noun`、常用释义与语境说明；展开「查看原文语境」可见含选中词及前后文的完整段落。
+4. 点击「朗读原文」后立即观察到「正在合成朗读：textToSpeech」状态，随后回到「朗读原文」且无错误提示，说明 0.4 下 `ctx.textToSpeech` 合成与浏览器播放完成；未做声学测量。
+5. 点击「入库」：按钮变为「已入库」，提示「已入库：textToSpeech — 文本转语音（朗读接口）」，本机 JSON 新增 1 条（`2026-12-24T05:32:16.681Z`）；打开词汇库可见词条、释义与入库时间。
+6. 点击「人工修正」，把中文释义改为「文本转语音（0.4 人工修订）」并保存；提示「已保存人工修订」，卡片标记「已修订」。随后点击「删除」→「确认删除」，提示「已从词汇库中删除该词条」，计数归零，JSON 最终 `items.length === 0`。
+7. 自动化回归：`npm run check` 通过；`npm test` **18/18 通过**（含清单要求 `^0.4.0-alpha.1` 与 `0.2.0`）。GitHub Actions 同工作流在 Node 22/24 运行。
+
+本次仍只验证 Windows Desktop 深色主题；0.4 中的重复入库保护、键盘操作等由同一份未改动的 Client 逻辑与自动化测试覆盖，未在 0.4 界面逐一重放。旧版 0.1.0 的详细记录保留如下作为历史基线。
 
 ## 自动化
 
@@ -13,7 +32,7 @@ npm test        # 18/18 通过
 
 覆盖 Host 核心函数、存储层、HTTP 路由（含 `lookup`）、Client 选区上下文/时间格式/重复入库控制器逻辑、插件清单和图标约束。GitHub Actions 在 Ubuntu 上以 Node 22 与 24 运行同一组检查；本文件所在提交的 CI 结果以仓库 Actions 页面为准。
 
-## 真实界面（DSH 0.3.0-rc.4 / Windows Desktop）
+## 真实界面历史基线（0.1.0 / DSH 0.3.0-rc.4 / Windows Desktop）
 
 运行时事实：
 

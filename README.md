@@ -8,7 +8,16 @@
 
 入口出现在 DSH 左侧导航、**工作区上方**的插件面板中，名字是「词汇库」。
 
-> 状态：`0.1.0`，面向 DSH `0.3.0-rc.4`。当前只在 Windows Desktop 的真实 DSH 中验证；不依赖任何第三方 npm 包，也不需要构建步骤。
+> 状态：`0.2.0`，面向 DSH `^0.4.0-alpha.1`。当前只在 Windows Desktop 的真实 DSH 中验证；不依赖任何第三方 npm 包，也不需要构建步骤。
+
+## 更新记录
+
+### 0.2.0 · 适配 DSH 0.4.0-alpha.1
+
+- DSH 升级到 `0.4.0-alpha.1` 后，旧的 `engines.dsh: ^0.3.0-rc.4` 使 `dsh-wordbook` 被判为 `incompatible-version` 并整包跳过；0.2.0 将要求更新为 `^0.4.0-alpha.1`。
+- 按 0.4 升级说明逐项核对并查看运行时接口：本插件的 Host 路由、`ctx.textToSpeech`、`ctx.llm.stream`、`ctx.agentDefaultModel` 以及 Client 的 `sidebar.panellist` / `main` / `shell.overlay` 槽位无需改动运行逻辑。
+- 在 0.4.0-alpha.1 真实界面重新启用并回归右键菜单、语境翻译、内置朗读、入库/修订与持久化；详见[升级验证记录](docs/VERIFICATION.md)。
+- 翻译仍跟随主模型（`ctx.agentDefaultModel`）；0.4 新增的 `auxiliaryModel` 任务偏好（如独立辅助模型）暂未接入本插件。
 
 ## 为什么单独做
 
@@ -86,7 +95,7 @@ github:Karual0513/dsh-wordbook
 
 对应要求：
 
-- DSH `0.3.0-rc.4` 或同系列兼容版本（`engines.dsh: ^0.3.0-rc.4`）；
+- DSH `0.4.0-alpha.1` 或同系列兼容版本（`engines.dsh: ^0.4.0-alpha.1`）；
 - 已启用内置朗读能力（`@deepseek-ai/dsh-read-aloud-bundle` 或其等效组合），且 DeepSeek TTS 凭据可用；
 - `agentDefaultModel` 已指向一个可用模型，并且该模型凭据正常。
 
@@ -162,7 +171,7 @@ npm test        # Node built-in test runner；18 项自动化测试
 - 朗读和播放依赖浏览器允许页面音频输出；若系统拒绝自动播放，状态条会提示再次点击。
 - 翻译是一次性的模型调用，不经 Agent loop 重试/回退；失败时保留错误信息，不消耗已保存的词条。
 - 相同词条（忽略大小写与首尾空白）只保留一条；再次入库会显示已有释义与「去词汇库修改」，不会覆盖已有内容。当前一个拼写只对应一个词条；如需记录另一语境义，请直接修订该词条，或选择更长的短语作为新词条。
-- `0.1.0` 的界面文案、时间和错误提示均为简体中文；`locale/en.json` 只用于 Plugin Manager 中显示的英文标题和说明，运行时界面尚未国际化。
+- `0.2.0` 的界面文案、时间和错误提示均为简体中文；`locale/en.json` 只用于 Plugin Manager 中显示的英文标题和说明，运行时界面尚未国际化。
 - 界面在深色主题下实测；浅色主题只做了 Token 审查，未在真实浅色页面中逐项点验。
 - 目前只验证了 Windows Desktop DSH；未在 macOS、Linux、移动端或更早的 DSH 版本上测试。
 
