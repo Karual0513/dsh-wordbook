@@ -4,7 +4,7 @@
 
 ## 1. DSH 内置 read-aloud（已安装）
 
-- 包：`@deepseek-ai/dsh-read-aloud`、`@deepseek-ai/dsh-client-ui-read-aloud`、`@deepseek-ai/dsh-text-to-speech`、`@deepseek-ai/dsh-text-to-speech-deepseek`（调研时 DSH `0.3.0-rc.4` 自带；当前验证版本 `0.4.0-alpha.1` 仍自带同名模块）。
+- 包：`@deepseek-ai/dsh-read-aloud`、`@deepseek-ai/dsh-client-ui-read-aloud`、`@deepseek-ai/dsh-text-to-speech`、`@deepseek-ai/dsh-text-to-speech-deepseek`（调研时 DSH `0.3.0-rc.4` 自带；当前验证版本 `0.4.0-rc.1` 仍自带同名模块）。
 - 能力：在已完成的助手回复操作栏出现「朗读」；Host 将 Markdown 转成朗读文本、分段调用 `ctx.textToSpeech`；本机配置 `defaultProvider: deepseek-tts`、`voice: stella`。
 - 限制（来自实际源码与 README）：只支持已完成的助手消息；`plan({sessionId,messageId})`、`synthesize(...)` 的输入绑定到该消息的段；没有任意选词入口、没有右键菜单、没有翻译、没有词汇库。`sample` 只朗读 Host 固定句子。
 - 结论：**不重复实现语音引擎**。新插件 Host 直接调用同一个 `ctx.textToSpeech`，保证音色、凭据、计费口径与设置完全一致。

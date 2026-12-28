@@ -1,6 +1,17 @@
 # 验证记录
 
-当前验证环境：Windows Desktop，DeepSeek Harness `0.4.0-alpha.1`，DSH Web GUI `http://127.0.0.1:60117`。
+当前验证环境：Windows Desktop，DeepSeek Harness `0.4.0-rc.1`，DSH Web GUI `http://127.0.0.1:52133`。
+
+## 0.2.1 升级验证（DSH 0.4.0-rc.1，2026-12-28）
+
+- **升级前状态**：`cordis_inspect` 确认运行时为 `0.4.0-rc.1`。`list_bundles` 显示 `dsh-wordbook@0.2.0` 已 `enabled: true` 且带活动行（无 `incompatible-version`），`list_plugins` 中 `include:dsh-wordbook` 为 `enabled: true, fiberPhase: active`——`^0.4.0-alpha.1` 已接受 rc.1，无需重新启用。
+- **迁移判断**：查阅官方升级索引与 `v0.4.0-alpha.2`、`v0.4.0-alpha.3` 指南；涉及 timer 服务键、Agent 创建、Workspace Files、Forge、会话搜索、会话滚动标记等，不涉及本插件使用的 `connection.fetch.register`、`ctx.textToSpeech`、`ctx.llm.stream`、`ctx.agentDefaultModel.currentSelection()` 或既有 Client 槽位；运行代码无需改动。
+- **改动**：版本 `0.2.0 → 0.2.1`；`engines.dsh` 从 `^0.4.0-alpha.1` 提高为 `^0.4.0-rc.1`（按 `dsh-version` 规范使用运行的精确预发布版本作为下界）；更新清单测试和文档。没有使用版本豁免。
+- **确认生效**：`set_plugin('include:dsh-wordbook', true)` 返回 `application: applied`；随后 `list_bundles` 显示 `dsh-wordbook@0.2.1 / enabled: true / rows: [dsh-wordbook → include:dsh-wordbook]` 且无 error；`list_plugins` 仍显示该行为 `active`。
+- **真实界面操作**：在 rc.1 中点击左侧「词汇库」，Host `list`/`status` 成功，面板显示「内置朗读就绪 · stella」「释义模型 · deepseek-v4.1-flash:1214」「仅本机保存」与空词库状态；词库数据文件保持 `items.length === 0`。
+- **自动化回归**：`npm run check` 通过；`npm test` **18/18 通过**（清单断言已更新为 `0.2.1`、`^0.4.0-rc.1`）。
+
+说明：rc.1 验证聚焦“bundle 被接纳 + Host 路由活跃 + 词库面板/状态可读”；右键翻译、内置朗读、入库/修订/删除的完整界面路径在此前 `0.4.0-alpha.1` 验证中全部通过，且本次运行代码零改动，相关逻辑由同一套 18 项自动化测试持续覆盖。
 
 ## 0.2.0 升级验证（DSH 0.4.0-alpha.1，2026-12-24）
 
